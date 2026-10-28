@@ -25,7 +25,29 @@
     const input = document.querySelector('#accent-color');
     if (input) input.value = accentColor;
   }
-  applyAccentColor();
+  const palettes = {
+    sage: ['#899373', '#d4774d'],
+    ocean: ['#789ba8', '#d57852'],
+    rose: ['#c28d91', '#794662'],
+    lavender: ['#a39abb', '#a95264'],
+    sand: ['#c6aa7c', '#a95039']
+  };
+  let palette = 'sage';
+  try {
+    const savedPalette = localStorage.getItem('mello-palette');
+    if (savedPalette === 'custom' || palettes[savedPalette]) palette = savedPalette;
+    else if (localStorage.getItem('mello-base-color') || localStorage.getItem('mello-accent-color')) palette = 'custom';
+  } catch {}
+  function applyPalette() {
+    const [base, accent] = palette === 'custom' ? [baseColor, accentColor] : palettes[palette];
+    document.documentElement.style.setProperty('--base-color', base);
+    document.documentElement.style.setProperty('--orange', accent);
+    document.documentElement.dataset.palette = palette;
+    const select = document.querySelector('#palette');
+    if (select) select.value = palette;
+    document.querySelectorAll('.custom-color').forEach(el => { el.hidden = palette !== 'custom'; });
+  }
+  applyPalette();
   try {
     const saved = localStorage.getItem('mello-theme');
     if (saved === 'dark' || saved === 'light') preference = saved;
@@ -45,6 +67,12 @@
     apply();
     applyBaseColor();
     applyAccentColor();
+    applyPalette();
+    document.querySelector('#palette')?.addEventListener('change', event => {
+      palette = event.target.value;
+      applyPalette();
+      try { localStorage.setItem('mello-palette', palette); } catch {}
+    });
     document.querySelector('#accent-color')?.addEventListener('input', event => {
       accentColor = event.target.value;
       applyAccentColor();
@@ -63,14 +91,21 @@
   });
   system.addEventListener('change', () => { if (preference === null) apply(); });
   window.addEventListener('storage', event => {
+    if (event.key === 'mello-palette') {
+      palette = event.newValue === 'custom' || palettes[event.newValue] ? event.newValue : 'sage';
+      applyPalette();
+      return;
+    }
     if (event.key === 'mello-accent-color') {
       accentColor = /^#[0-9a-f]{6}$/i.test(event.newValue || '') ? event.newValue : defaultAccentColor;
       applyAccentColor();
+      applyPalette();
       return;
     }
     if (event.key === 'mello-base-color') {
       baseColor = /^#[0-9a-f]{6}$/i.test(event.newValue || '') ? event.newValue : defaultBaseColor;
       applyBaseColor();
+      applyPalette();
       return;
     }
     if (event.key !== 'mello-theme' && event.key !== null) return;
