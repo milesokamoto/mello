@@ -3,6 +3,7 @@ import { frequency } from './theory.js';
 export const BASS_VOICES = {
   pad: { name: 'Warm pad', description: 'Soft attack. A warm root that stays underneath.', attack: .055, peak: .24, sustain: .19, decay: .15, release: .18, cutoff: 650, layers: [['sine', .75], ['triangle', .25]] },
   sub: { name: 'Round sub', description: 'Pure, deep, and steady. Best felt on headphones.', attack: .012, peak: .25, sustain: .22, decay: .12, release: .16, cutoff: 240, layers: [['sine', 1]] },
+  acid: { name: 'Acid', description: 'A squelchy resonant filter that snaps shut on each new chord.', attack: .004, peak: .17, sustain: .13, decay: .22, release: .1, cutoff: 2400, endCutoff: 260, sweep: .22, resonance: 5, layers: [['sawtooth', .85], ['square', .15]] },
   pluck: { name: 'Muted pluck', description: 'A short, woody hit on each new chord.', attack: .005, peak: .3, sustain: 0, decay: .25, release: .09, cutoff: 1500, endCutoff: 220, natural: 2, layers: [['triangle', .6], ['sine', .3], ['sawtooth', .1]] },
 };
 
@@ -28,6 +29,9 @@ export const VOICES = {
   accordion: { name: 'Wandering accordion', family: 'Air & atmosphere', description: 'Breathy, gently beating reeds in a worn bellows.', attack: .1, decay: .35, sustain: .85, release: .35, level: .11, cutoff: 3000, resonance: 1.1 },
   bowls: { name: 'Singing bowls', family: 'Air & atmosphere', description: 'Long metallic blooms with slowly beating overtones.', attack: .055, decay: 2.8, sustain: 0, release: 1.2, level: .18, cutoff: 6500, natural: 12 },
   haunted: { name: 'Haunted tape', family: 'Air & atmosphere', description: 'A hollow choir, wandering pitch, and echoes from the next room.', attack: .65, decay: .7, sustain: .78, release: 1.8, level: .12, cutoff: 1700, resonance: 1.8 },
+  kalimba: { name: 'Kalimba', family: 'Keys & plucks', description: 'Warm metal tines and a soft thumb click, a little out of tune.', attack: .003, decay: 1.1, sustain: 0, release: .4, level: .2, cutoff: 6000, natural: 3 },
+  harp: { name: 'Harp', family: 'Keys & plucks', description: 'Plucked strings that ring out. Try it with a wide arp.', attack: .002, decay: 2.4, sustain: 0, release: .6, level: .26, cutoff: 7500, natural: 3.2 },
+  poly: { name: 'Poly synth', family: 'Synths', description: 'Detuned saws opening through a slow, resonant filter sweep.', attack: .18, decay: .6, sustain: .82, release: .9, level: .1, cutoff: 3200, resonance: 2.4 },
   shoegaze: { name: 'Shoegaze guitar', family: 'Air & atmosphere', description: 'Slow guitar-like swells, drifting chorus, and hazy echoes.', attack: .7, decay: .6, sustain: .8, release: 1.5, level: .14, cutoff: 3400 },
 };
 
@@ -58,6 +62,40 @@ function cloudBuffer(ctx, midi) {
     }
   }
   return buffer;
+}
+
+// Karplus-Strong plucked string, rendered once per note and cached like the clouds.
+// A fractional, linearly interpolated delay keeps every note in tune; the averaging
+// filter adds half a sample of delay, so the loop length is compensated for it.
+function pluckBuffer(ctx, midi) {
+  const sampleRate = 32000, length = Math.floor(sampleRate * 3.4), hz = frequency(midi);
+  const buffer = ctx.createBuffer(1, length, sampleRate), out = buffer.getChannelData(0);
+  const rand = randomSequence(midi * 131 + 7);
+  const period = sampleRate / hz - .5, burst = Math.ceil(period) + 2;
+  // Low strings ring longer than high ones.
+  const ringSeconds = Math.max(.9, 4.5 - (midi - 48) * .06);
+  const loss = Math.pow(.001, 1 / (ringSeconds * hz));
+  let smooth = 0, mean = 0;
+  for (let n = 0; n < burst; n++) { smooth = smooth * .45 + (rand() * 2 - 1) * .55; out[n] = smooth; mean += smooth / burst; }
+  for (let n = 0; n < burst; n++) out[n] -= mean;
+  for (let n = burst; n < length; n++) {
+    const position = n - period, i = Math.floor(position), f = position - i;
+    const a = out[i] * (1 - f) + out[i + 1] * f, b = out[i - 1] * (1 - f) + out[i] * f;
+    out[n] = loss * .5 * (a + b);
+  }
+  let peak = 0;
+  for (let n = 0; n < length; n++) peak = Math.max(peak, Math.abs(out[n]));
+  if (peak > 0) for (let n = 0; n < length; n++) out[n] *= .8 / peak;
+  return buffer;
+}
+// Keep at most 49 rendered notes per texture so long sessions don't grow memory.
+function cachedBuffer(cache, key, make) {
+  if (!cache.has(key)) {
+    const prefix = key.split('-')[0] + '-', own = [...cache.keys()].filter(k => k.startsWith(prefix));
+    if (own.length >= 49) cache.delete(own[0]);
+    cache.set(key, make());
+  }
+  return cache.get(key);
 }
 
 export function buildTexture(ctx, midi, id, when, destination, flutter, cache = new Map()) {
@@ -114,12 +152,7 @@ export function buildTexture(ctx, midi, id, when, destination, flutter, cache = 
     case 'glass':
       partial(1, .68, 'sine', -2); partial(1, .18, 'sine', 2); partial(2.001, .1); partial(3.004, .04); break;
     case 'clouds': {
-      const key = `cloud-${midi}`;
-      if (!cache.has(key)) {
-        if (cache.size >= 49) cache.delete([...cache.keys()].find(k => k.startsWith('cloud-')));
-        cache.set(key, cloudBuffer(ctx, midi));
-      }
-      const source = ctx.createBufferSource(); source.buffer = cache.get(key); source.loop = true;
+      const source = ctx.createBufferSource(); source.buffer = cachedBuffer(cache, `cloud-${midi}`, () => cloudBuffer(ctx, midi)); source.loop = true;
       pitchTargets.push(source.detune); flutter.connect(source.detune); source.connect(destination); source.start(when);
       sources.push(source); partial(1, .12); break;
     }
@@ -155,6 +188,19 @@ export function buildTexture(ctx, midi, id, when, destination, flutter, cache = 
     case 'orchestra':
       partial(1, .3, 'sawtooth', -10); partial(1, .3, 'sawtooth', 10);
       partial(2, .2, 'triangle', -4); partial(1, .15, 'square', 3); partial(.5, .05, 'triangle'); break;
+    case 'kalimba': {
+      // Each tine is tuned slightly differently, like a hand-tuned instrument.
+      const offTune = (midi % 5 - 2) * 4;
+      partial(1, .8, 'sine', offTune); partial(3.02, .05, 'sine', offTune, .2); partial(5.95, .14, 'sine', offTune, .07);
+      noise(.08, .005); break;
+    }
+    case 'harp': {
+      const source = ctx.createBufferSource(); source.buffer = cachedBuffer(cache, `harp-${midi}`, () => pluckBuffer(ctx, midi));
+      pitchTargets.push(source.detune); flutter.connect(source.detune); source.connect(destination); source.start(when);
+      sources.push(source); break;
+    }
+    case 'poly':
+      partial(1, .34, 'sawtooth', -12); partial(1, .34, 'sawtooth', 12); partial(1, .22, 'sawtooth'); partial(.5, .14, 'square'); break;
     default: throw new Error(`Unknown texture: ${id}`);
   }
   return { sources, nodes, pitchTargets };

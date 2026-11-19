@@ -155,13 +155,51 @@ async function pitchBendCheck(id) {
   assert(rms(data,4.8,5) < .00001, `${id}: bent note failed to stop`);
   result.textContent += `PASS ${id} / measured 0 → +5 → −5 → 0 semitones / no retrigger / clean stop\n`;
 }
+// The plucked string must sit on pitch across the keyboard, or chords sound sour.
+async function harpTuning(midi) {
+  const ctx = new OfflineAudioContext(2, 24000 * 3, 24000), engine = new TapeEngine();
+  engine.initialize(ctx);
+  engine.update({voice:'harp',volume:80,warmth:0,wobble:0,space:0});
+  engine.play([midi],.01); engine.releaseAll(1.2);
+  const data = (await ctx.startRendering()).getChannelData(0);
+  assert(data.every(Number.isFinite), `Harp ${midi}: invalid samples`);
+  const expected = frequency(midi), actual = measuredPitch(data,.1,.5,expected);
+  assert(Math.abs(1200 * Math.log2(actual / expected)) < 15, `Harp ${midi}: ${actual.toFixed(2)} Hz, expected ${expected.toFixed(2)} Hz`);
+  assert(rms(data,2.8,3) < .00001 && engine.voices.size === 0, `Harp ${midi}: did not stop cleanly`);
+  result.textContent += `PASS harp / MIDI ${midi} / within 15 cents of ${expected.toFixed(1)} Hz / clean stop\n`;
+}
+async function drumVoice(kind) {
+  const ctx = new OfflineAudioContext(2, 24000 * 2, 24000), engine = new TapeEngine();
+  engine.initialize(ctx);
+  engine.update({voice:'felt',volume:100,warmth:100,wobble:0,space:0,drums:true,drumLevel:100});
+  engine.playDrum(kind,.01,1);
+  const data = (await ctx.startRendering()).getChannelData(0), peak = data.reduce((max,v) => Math.max(max,Math.abs(v)),0);
+  assert(data.every(Number.isFinite), `Drum ${kind}: invalid samples`);
+  assert(peak > .01 && peak < .99, `Drum ${kind}: silent or clipping (${peak})`);
+  assert(rms(data,1.7,2) < .00001 && engine.voices.size === 0, `Drum ${kind}: did not stop cleanly`);
+  result.textContent += `PASS drum voice / ${kind} / peak ${peak.toFixed(3)} / clean stop\n`;
+}
+// A closed hat must cut off a ringing open hat.
+async function hatChoke() {
+  const render = async choke => {
+    const ctx = new OfflineAudioContext(2, 24000, 24000), engine = new TapeEngine();
+    engine.initialize(ctx);
+    engine.update({voice:'felt',volume:100,warmth:100,wobble:0,space:0,drums:true,drumLevel:100});
+    engine.playDrum('open',.01,1);
+    if (choke) engine.playDrum('hat',.12,0);
+    return (await ctx.startRendering()).getChannelData(0);
+  };
+  const [free, choked] = [await render(false), await render(true)];
+  assert(rms(choked,.2,.36) < rms(free,.2,.36) * .3, 'Closed hat did not choke the open hat');
+  result.textContent += 'PASS hats / closed hat chokes open hat\n';
+}
 async function drumCheck(pattern, mode = 'pattern') {
   const ctx = new OfflineAudioContext(2, 24000 * 3, 24000), engine = new TapeEngine();
   engine.initialize(ctx);
   engine.update({voice:'felt', volume:100, warmth:20, wobble:0, space:0, drums:mode !== 'disabled', drumLevel:mode === 'muted' ? 0 : 100});
   for (let step = 0; step < 16; step++) {
     const when = .01 + step * .125 + (step % 2 ? .075 : 0);
-    for (const hit of rhythmHits(pattern,step,mode !== 'lanes-muted',mode !== 'lanes-muted')) engine.playDrum(hit.kind,when,hit.velocity);
+    for (const hit of rhythmHits(pattern,step,mode === 'lanes-muted' ? {kick:false,snare:false,clap:false,hat:false} : {})) engine.playDrum(hit.kind,when,hit.velocity);
   }
   // Changing a chord must preserve both sounding and queued drum hits.
   const releases = [...engine.voices].map(v => v.releaseAt);
@@ -186,13 +224,16 @@ document.querySelector('#run').addEventListener('click', async event => {
   event.target.disabled = true; result.textContent = '';
   try {
     for (const id of Object.keys(VOICES)) for (const mode of ['chord', 'arp']) await render(id, mode);
-    for (const id of ['felt', 'electric', 'musicbox', 'guitar', 'vibes', 'wurli', 'marimba', 'reverse']) await decay(id);
+    for (const id of ['felt', 'electric', 'musicbox', 'guitar', 'vibes', 'wurli', 'marimba', 'reverse', 'kalimba', 'harp']) await decay(id);
     for (const id of Object.keys(BASS_VOICES)) {
       for (const mode of ['root','change','disabled','muted','arp','panic']) await bassCheck(mode, id);
       await bassEnvelope(id);
     }
     for (const id of Object.keys(VOICES)) await rapidArp(id);
     for (const id of ['bass','flute','electric','clouds']) await pitchBendCheck(id);
+    for (const midi of [36, 48, 60, 72, 84]) await harpTuning(midi);
+    for (const kind of ['kick','snare','clap','hat','open']) await drumVoice(kind);
+    await hatChoke();
     for (const pattern of Object.keys(RHYTHMS)) await drumCheck(pattern);
     for (const mode of ['disabled','muted','lanes-muted','panic','off']) await drumCheck('fourfloor',mode);
     const count = result.textContent.split('\n').filter(line => line.startsWith('PASS ')).length;

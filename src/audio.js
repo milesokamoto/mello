@@ -1,6 +1,9 @@
 import { VOICES, BASS_VOICES, buildTexture } from './voices.js';
 import { frequency } from './theory.js';
 
+// Each drum's audible length in seconds; hats are short, open hats ring until choked.
+const DRUM_LENGTH = { kick: .38, snare: .24, clap: .26, hat: .06, open: .36 };
+
 // Synthesized voices keep the scaffold sample-free. See voices.js for sound sources.
 export class TapeEngine {
   constructor() { this.context = null; this.voices = new Set(); this.settings = {}; this.buffers = new Map(); this.pitchBend = 0; }
@@ -63,8 +66,8 @@ export class TapeEngine {
     envelope.gain.setValueAtTime(0, when);
     envelope.gain.linearRampToValueAtTime(preset.peak, when + preset.attack);
     envelope.gain.setTargetAtTime(preset.sustain, when + preset.attack, preset.decay);
-    filter.type = 'lowpass'; filter.frequency.setValueAtTime(preset.cutoff, when); filter.Q.value = .5;
-    if (preset.endCutoff) filter.frequency.exponentialRampToValueAtTime(preset.endCutoff, when + .18);
+    filter.type = 'lowpass'; filter.frequency.setValueAtTime(preset.cutoff, when); filter.Q.value = preset.resonance ?? .5;
+    if (preset.endCutoff) filter.frequency.exponentialRampToValueAtTime(preset.endCutoff, when + (preset.sweep ?? .18));
     filter.connect(envelope); envelope.connect(this.bassGain);
     const nodes = [envelope, filter];
     const sources = preset.layers.map(([type, level]) => {
@@ -136,6 +139,16 @@ export class TapeEngine {
       filter.frequency.exponentialRampToValueAtTime(preset.cutoff, when + (duration ? Math.min(.06, duration * .5) : .16));
       filter.frequency.setTargetAtTime(1500, when + (duration ? Math.min(.06, duration * .5) : .16), .18);
     }
+    if (type === 'poly') {
+      // A slow opening sweep, then a gentle filter drift while the chord is held.
+      const sweep = duration ? Math.min(.05, duration * .4) : .7;
+      filter.frequency.setValueAtTime(380, when);
+      filter.frequency.setTargetAtTime(preset.cutoff, when, sweep / 2);
+      const drift = ctx.createOscillator(), driftDepth = ctx.createGain();
+      drift.frequency.value = .21; driftDepth.gain.value = 600;
+      drift.connect(driftDepth); driftDepth.connect(filter.frequency);
+      nodes.push(driftDepth); modulation.push(drift); drift.start(when);
+    }
     if (type === 'orchestra') {
       filter.frequency.setValueAtTime(600, when);
       filter.frequency.exponentialRampToValueAtTime(preset.cutoff, when + (duration ? Math.min(.1, duration * .6) : .5));
@@ -179,34 +192,61 @@ export class TapeEngine {
   // Chord changes release the pitched layers; drum tails have their own lifetime.
   releaseAll(when = this.context?.currentTime) { for (const v of this.voices) if (v.layer !== 'drum') this.release(v, when); }
   releaseDrums(when = this.context?.currentTime) { for (const v of this.voices) if (v.layer === 'drum') this.release(v, when, .025); }
-  playDrum(kind, when = this.context.currentTime, velocity = 1) {
-    if (!this.settings.drums) return null;
-    const ctx = this.context, envelope = ctx.createGain(), sources = [], nodes = [envelope];
-    envelope.connect(this.drumGain);
-    const strength = Math.max(0, Math.min(1, velocity));
-    envelope.gain.setValueAtTime(0, when); envelope.gain.linearRampToValueAtTime(strength, when + .002);
-    envelope.gain.exponentialRampToValueAtTime(.0001, when + (kind === 'kick' ? .38 : .24));
-    const body = ctx.createOscillator(), bodyGain = ctx.createGain();
-    body.frequency.setValueAtTime(kind === 'kick' ? 145 : 190, when);
-    body.frequency.exponentialRampToValueAtTime(kind === 'kick' ? 46 : 135, when + (kind === 'kick' ? .1 : .045));
-    bodyGain.gain.setValueAtTime(kind === 'kick' ? .75 : .24, when);
-    bodyGain.gain.exponentialRampToValueAtTime(.0001, when + (kind === 'kick' ? .36 : .09));
-    body.connect(bodyGain); bodyGain.connect(envelope); sources.push(body); nodes.push(bodyGain); body.start(when);
+  noiseBuffer() {
     if (!this.buffers.has('drum-noise')) {
-      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
+      const ctx = this.context, buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       this.buffers.set('drum-noise', buffer);
     }
-    const noise = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), noiseGain = ctx.createGain();
-    noise.buffer = this.buffers.get('drum-noise');
-    filter.type = 'highpass'; filter.frequency.value = kind === 'kick' ? 1800 : 1100;
-    noiseGain.gain.setValueAtTime(kind === 'kick' ? .07 : .5, when);
-    noiseGain.gain.exponentialRampToValueAtTime(.0001, when + (kind === 'kick' ? .012 : .19));
-    noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(envelope);
-    sources.push(noise); nodes.push(filter,noiseGain); noise.start(when);
+    return this.buffers.get('drum-noise');
+  }
+  playDrum(kind, when = this.context.currentTime, velocity = 1) {
+    if (!this.settings.drums || !DRUM_LENGTH[kind]) return null;
+    const ctx = this.context, envelope = ctx.createGain(), sources = [], nodes = [envelope], length = DRUM_LENGTH[kind];
+    // A closed hat chokes a ringing open hat, as on a real hi-hat stand.
+    if (kind === 'hat') for (const v of this.voices) if (v.layer === 'drum' && v.kind === 'open' && v.when < when) this.release(v, when, .02);
+    envelope.connect(this.drumGain);
+    const strength = Math.max(0, Math.min(1, velocity));
+    envelope.gain.setValueAtTime(0, when); envelope.gain.linearRampToValueAtTime(strength, when + .002);
+    envelope.gain.exponentialRampToValueAtTime(.0001, when + length);
+    const noise = (type, frequency, Q, shape) => {
+      const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      source.buffer = this.noiseBuffer(); filter.type = type; filter.frequency.value = frequency; filter.Q.value = Q;
+      shape(gain.gain);
+      source.connect(filter); filter.connect(gain); gain.connect(envelope);
+      sources.push(source); nodes.push(filter, gain); source.start(when, Math.random() * .5);
+    };
+    if (kind === 'kick' || kind === 'snare') {
+      const kick = kind === 'kick', body = ctx.createOscillator(), bodyGain = ctx.createGain();
+      body.frequency.setValueAtTime(kick ? 145 : 190, when);
+      body.frequency.exponentialRampToValueAtTime(kick ? 46 : 135, when + (kick ? .1 : .045));
+      bodyGain.gain.setValueAtTime(kick ? .75 : .24, when);
+      bodyGain.gain.exponentialRampToValueAtTime(.0001, when + (kick ? .36 : .09));
+      body.connect(bodyGain); bodyGain.connect(envelope); sources.push(body); nodes.push(bodyGain); body.start(when);
+      noise('highpass', kick ? 1800 : 1100, .7, gain => { gain.setValueAtTime(kick ? .07 : .5, when); gain.exponentialRampToValueAtTime(.0001, when + (kick ? .012 : .19)); });
+    } else if (kind === 'clap') {
+      // Three quick bursts, then a short room tail.
+      noise('bandpass', 1150, 1.4, gain => {
+        gain.setValueAtTime(0, when);
+        for (const offset of [0, .011, .022]) { gain.setValueAtTime(.9, when + offset); gain.exponentialRampToValueAtTime(.08, when + offset + .009); }
+        gain.setValueAtTime(.7, when + .031); gain.exponentialRampToValueAtTime(.0001, when + length - .01);
+      });
+    } else {
+      // Six detuned square waves give the metallic ring; noise adds the sizzle.
+      const metal = ctx.createGain(), band = ctx.createBiquadFilter(), high = ctx.createBiquadFilter();
+      band.type = 'bandpass'; band.frequency.value = 10000; band.Q.value = .8;
+      high.type = 'highpass'; high.frequency.value = 7000;
+      metal.gain.setValueAtTime(1.1, when); metal.gain.exponentialRampToValueAtTime(.0001, when + length);
+      for (const hz of [263, 400, 421, 474, 587, 845]) {
+        const osc = ctx.createOscillator(); osc.type = 'square'; osc.frequency.value = hz;
+        osc.connect(band); sources.push(osc); osc.start(when);
+      }
+      band.connect(high); high.connect(metal); metal.connect(envelope); nodes.push(band, high, metal);
+      noise('highpass', 8000, .7, gain => { gain.setValueAtTime(.75, when); gain.exponentialRampToValueAtTime(.0001, when + length); });
+    }
     const voice = { layer:'drum', kind, sources, nodes, envelope, pitchTargets:[], when, releaseAt:Infinity, preset:{release:.025} };
     sources[0].onended = () => { this.voices.delete(voice); sources.forEach(source => source.disconnect()); nodes.forEach(node => node.disconnect()); };
-    this.voices.add(voice); this.release(voice, when + (kind === 'kick' ? .4 : .26));
+    this.voices.add(voice); this.release(voice, when + length + .02);
     return voice;
   }
   panic() {
