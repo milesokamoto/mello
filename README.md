@@ -70,7 +70,7 @@ For a haunted pad, try **Haunted tape** with a minor scale, Add9 or Ninth, and t
 
 All twenty-three instruments are synthesized Web Audio sketches, **not sampled acoustic instruments or faithful Mellotron emulations**. Granular clouds and Harp use procedurally generated buffers, not uploaded audio. No recording/export, MIDI, account, or backend yet. Google Fonts are optional; system fonts work offline. All sound is generated locally. Audio unlocks on the first interaction.
 
-`src/theory.js` holds chord construction and rhythm math. `src/voices.js` is the instrument catalog and sound generator. `src/rhythm.js` holds the six kick/snare patterns. `src/audio.js` owns envelopes, voice cleanup, and shared effects. `src/instrument.css` styles the instrument page from palette-derived tokens (the Learn page still uses `style.css`, `theme.css`, and `learn.css`). `src/app.js` owns UI state, keyboard/pointer input, local persistence, and an audio-clock lookahead scheduler. Extend `buildTexture` to introduce licensed multisamples.
+`src/theory.js` holds chord construction and rhythm math. `src/voices.js` is the instrument catalog and sound generator. `src/rhythm.js` holds the six kick/snare patterns. `src/audio.js` owns envelopes, voice cleanup, and shared effects. `src/instrument.css` styles the instrument page from palette-derived tokens. `src/app.js` owns UI state, keyboard/pointer input, local persistence, and an audio-clock lookahead scheduler. Extend `buildTexture` to introduce licensed multisamples.
 
 ## Check
 
