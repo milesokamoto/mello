@@ -1,0 +1,12 @@
+{
+  "name": "mello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 5203 --bind 127.0.0.1",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check src/theme.js && node --check src/app.js && node --check src/audio.js && node --check src/theory.js && node --check src/voices.js && node --check src/rhythm.js && node --check tests/audio-browser.js",
+    "dev": "npm start"
+  }
+}

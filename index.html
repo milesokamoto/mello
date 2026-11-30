@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ecebe3" />
+  <title>mello — a little harmony machine</title>
+  <script src="src/theme.js"></script>
+  <link rel="stylesheet" href="src/instrument.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="./">mello</a>
+    <h1 class="visually-hidden">Mello harmony instrument</h1>
+    <nav class="topbar-actions" aria-label="Site">
+      <a class="topbar-link" href="learn.html">Learn</a>
+      <button class="icon-btn" type="button" popovertarget="settings" aria-label="Settings">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2.2" fill="var(--chassis)"/><circle cx="13" cy="14" r="2.2" fill="var(--chassis)"/></svg>
+      </button>
+      <button id="help" class="icon-btn" type="button" aria-label="How to play">?</button>
+    </nav>
+    <div id="settings" class="settings-pop" popover>
+      <h2 class="settings-title">Settings</h2>
+      <label class="field">Color theme
+        <select id="palette"><option value="sage">Sage</option><option value="ocean">Ocean</option><option value="rose">Rose</option><option value="lavender">Lavender</option><option value="sand">Sand</option><option value="custom">Custom</option></select>
+      </label>
+      <div class="settings-row">
+        <label class="field color-field custom-color">Base<input id="base-color" type="color" value="#899373" /></label>
+        <label class="field color-field custom-color">Accent<input id="accent-color" type="color" value="#d4774d" /></label>
+      </div>
+      <button id="theme-toggle" class="latch" type="button" aria-label="Night mode" aria-pressed="false"><span class="led" aria-hidden="true"></span>Night mode</button>
+      <button id="reset" class="text-btn" type="button">Reset session</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Instrument">
+      <div class="instrument chassis">
+        <div class="display-row">
+          <div class="screen" aria-label="Current sound">
+            <div class="screen-top">
+              <span class="screen-label"><span id="power-led" class="led" aria-hidden="true"></span><span id="screen-label">CURRENT CHORD</span></span>
+              <span id="screen-degree">I</span>
+            </div>
+            <div id="chord-display" aria-live="off">C<span>maj7</span></div>
+            <div class="screen-bottom">
+              <span id="note-display">C · E · G · B</span>
+              <span id="voice-display">ROOT POSITION</span>
+            </div>
+            <p id="status" role="status" class="screen-status">Tap a pad or press A–J.</p>
+          </div>
+          <div class="quick">
+            <label class="field">Key<select id="key"></select></label>
+            <div class="field">
+              <span class="field-label" id="scale-label">Scale</span>
+              <div class="seg" role="group" aria-labelledby="scale-label" data-seg="scale">
+                <button type="button" data-value="major">Major</button><button type="button" data-value="minor">Minor</button>
+              </div>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="voice">Sound</label>
+              <div class="stepper">
+                <button id="previous-voice" type="button" aria-label="Previous instrument">‹</button>
+                <select id="voice" aria-describedby="voice-description"></select>
+                <button id="next-voice" type="button" aria-label="Next instrument">›</button>
+              </div>
+            </div>
+            <label class="field field-wide">Chord color<select id="color" aria-describedby="color-description"></select></label>
+          </div>
+        </div>
+
+        <div class="play-row">
+          <div class="perform">
+            <div class="bend">
+              <label for="pitch-bend" class="field-label">Bend</label>
+              <div class="bend-slot"><input id="pitch-bend" type="range" min="-5" max="5" step="0.1" value="0" aria-describedby="bend-hint" /></div>
+              <output id="bend-value" for="pitch-bend">0.0 st</output>
+              <span id="bend-hint" class="visually-hidden">Springs back to center on release. Affects all voices and bass.</span>
+            </div>
+            <div class="shift">
+              <button id="shift-toggle" class="key-btn" type="button" aria-pressed="false" aria-describedby="shift-description"><span class="led" aria-hidden="true"></span>Shift</button>
+              <span id="shift-description" class="hint">Hold ⇧ or tap to latch</span>
+            </div>
+          </div>
+          <div class="pads-area">
+            <div class="mode-bar">
+              <div class="seg" role="group" aria-label="Play mode">
+                <button type="button" data-play-mode="chords" aria-pressed="true">Chords</button><button type="button" data-play-mode="notes" aria-pressed="false">Notes</button>
+              </div>
+              <div id="note-register" class="seg" role="group" aria-label="Note register" data-seg="noteOctave" hidden>
+                <button type="button" data-value="2">Low</button><button type="button" data-value="3">Mid</button><button type="button" data-value="4">High</button>
+              </div>
+              <button id="hold-toggle" class="latch" type="button" aria-pressed="true"><span class="led" aria-hidden="true"></span>Hold</button>
+            </div>
+            <div id="chord-pads" class="chord-pads" role="group" aria-label="Pads"></div>
+          </div>
+        </div>
+
+        <div class="loop-row">
+          <div class="transport">
+            <button id="play" class="play-btn" type="button" aria-pressed="false"><span id="play-icon" aria-hidden="true">▶</span><span id="play-label">Play loop</span></button>
+            <button id="stop" class="icon-btn square" type="button" title="Stop all sound (Escape)" aria-label="Stop all sound">■</button>
+          </div>
+          <div class="loop">
+            <h2 class="field-label loop-label">Loop <span id="loop-caption">4 BARS</span></h2>
+            <div id="loop-slots" class="loop-slots"></div>
+            <button id="clear-loop" class="icon-btn square" type="button" title="Clear loop" aria-label="Clear loop">↺</button>
+          </div>
+          <div class="tempo-vol">
+            <div class="tempo" role="group" aria-label="Tempo">
+              <button id="tempo-down" class="icon-btn" type="button" aria-label="Decrease tempo">−</button>
+              <label><input id="tempo" type="number" min="40" max="180" value="84" aria-label="Tempo in beats per minute" /><span aria-hidden="true">BPM</span></label>
+              <button id="tempo-up" class="icon-btn" type="button" aria-label="Increase tempo">+</button>
+            </div>
+            <div class="beat-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <label class="volume field-label">Vol<input id="volume" type="range" min="0" max="100" value="65" aria-label="Volume" /></label>
+          </div>
+        </div>
+      </div>
+      <a class="deck-link" href="#deck">Sound, arp, bass &amp; rhythm <span aria-hidden="true">↓</span></a>
+    </section>
+
+    <section id="deck" class="deck" aria-label="Sound controls">
+      <section class="module" aria-labelledby="tone-h">
+        <header class="module-head"><h2 id="tone-h">Tone</h2></header>
+        <p id="voice-description" class="hint"></p>
+        <div class="knob-row">
+          <label class="knob-control"><span class="knob" id="warmth-knob" aria-hidden="true"></span><input id="warmth" type="range" min="0" max="100" value="58" aria-label="Warmth" /><span>Warmth <output id="warmth-value">58</output></span></label>
+          <label class="knob-control"><span class="knob" id="wobble-knob" aria-hidden="true"></span><input id="wobble" type="range" min="0" max="100" value="24" aria-label="Wobble" /><span>Wobble <output id="wobble-value">24</output></span></label>
+          <label class="knob-control"><span class="knob" id="space-knob" aria-hidden="true"></span><input id="space" type="range" min="0" max="100" value="38" aria-label="Space" /><span>Space <output id="space-value">38</output></span></label>
+        </div>
+      </section>
+
+      <section class="module" aria-labelledby="harmony-h">
+        <header class="module-head"><h2 id="harmony-h">Harmony</h2></header>
+        <div class="field">
+          <span class="field-label" id="voicing-label">Voicing</span>
+          <div id="voicing" class="seg" role="group" aria-labelledby="voicing-label" data-seg="voicing">
+            <button type="button" data-value="0">Root</button><button type="button" data-value="1">1st inv</button><button type="button" data-value="2">2nd inv</button>
+          </div>
+        </div>
+        <button id="borrowed-toggle" class="latch" type="button" aria-pressed="false"><span class="led" aria-hidden="true"></span>Borrowed notes</button>
+        <p id="color-description" class="hint"></p>
+        <p id="harmony-guidance" class="hint"></p>
+      </section>
+
+      <section class="module" aria-labelledby="arp-h">
+        <header class="module-head"><h2 id="arp-h">Arp</h2><button id="arp-toggle" class="switch" type="button" aria-pressed="false" aria-label="Enable arpeggiator"></button></header>
+        <div class="arp-visual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="field-pair">
+          <label class="field">Pattern<select id="pattern"><option value="up">Up</option><option value="down">Down</option><option value="updown">Up &amp; down</option><option value="random">Random</option></select></label>
+          <label class="field">Rate<select id="rate"><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option><option value="16">1/64</option><option value="32">1/128</option></select></label>
+        </div>
+        <div class="field-pair">
+          <label class="field">Swing <output id="swing-value">0%</output><input id="swing" aria-label="Swing" type="range" min="0" max="60" value="0" /></label>
+          <div class="field">
+            <span class="field-label" id="oct-label">Octaves</span>
+            <div class="seg" role="group" aria-labelledby="oct-label">
+              <button type="button" data-octaves="1" aria-pressed="true">1</button><button type="button" data-octaves="2" aria-pressed="false">2</button><button type="button" data-octaves="3" aria-pressed="false">3</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="bass-panel" class="module" aria-labelledby="bass-h">
+        <header class="module-head"><h2 id="bass-h">Bass</h2><span id="bass-note" class="readout">C2</span><button id="bass-toggle" class="switch" type="button" aria-pressed="false" aria-label="Enable root bass"></button></header>
+        <div class="field-pair">
+          <label class="field">Sound<select id="bassVoice" aria-describedby="bass-description"></select></label>
+          <div class="field">
+            <span class="field-label" id="bass-reg-label">Register</span>
+            <div id="bassOctave" class="seg" role="group" aria-labelledby="bass-reg-label" data-seg="bassOctave">
+              <button type="button" data-value="2" title="C2–B2">Low</button><button type="button" data-value="1" title="C1–B1">Deep</button>
+            </div>
+          </div>
+        </div>
+        <label class="field">Level <output id="bass-level-value">55%</output><input id="bassLevel" aria-label="Bass level" type="range" min="0" max="100" value="55" /></label>
+        <p class="hint"><span id="bass-description"></span> <span id="bass-status"></span></p>
+      </section>
+
+      <section class="module module-wide" aria-labelledby="rhythm-h">
+        <header class="module-head"><h2 id="rhythm-h">Rhythm</h2><span id="rhythm-status" class="readout">OFF</span><button id="rhythm-toggle" class="switch" type="button" aria-pressed="false" aria-label="Play rhythm"></button></header>
+        <div class="field-pair">
+          <label class="field">Pattern<select id="drumPattern" aria-describedby="rhythm-description"></select></label>
+          <label class="field">Level <output id="drum-level-value">65%</output><input id="drumLevel" aria-label="Drum level" type="range" min="0" max="100" value="65" /></label>
+        </div>
+        <div class="drum-row"><button id="kick-toggle" class="latch" type="button" aria-pressed="true" aria-label="Kick enabled"><span class="led" aria-hidden="true"></span>Kick</button><div class="drum-steps" data-drum-lane="kick" aria-hidden="true"></div></div>
+        <div class="drum-row"><button id="snare-toggle" class="latch" type="button" aria-pressed="true" aria-label="Snare enabled"><span class="led" aria-hidden="true"></span>Snare</button><div class="drum-steps" data-drum-lane="snare" aria-hidden="true"></div></div>
+        <div class="drum-row"><button id="clap-toggle" class="latch" type="button" aria-pressed="true" aria-label="Clap enabled"><span class="led" aria-hidden="true"></span>Clap</button><div class="drum-steps" data-drum-lane="clap" aria-hidden="true"></div></div>
+        <div class="drum-row"><button id="hat-toggle" class="latch" type="button" aria-pressed="true" aria-label="Hats enabled"><span class="led" aria-hidden="true"></span>Hats</button><div class="drum-steps" data-drum-lane="hat" aria-hidden="true"></div></div>
+        <p class="hint drum-legend"><span class="legend-swatch" aria-hidden="true"></span>Closed hat <span class="legend-swatch open" aria-hidden="true"></span>Open hat</p>
+        <p id="rhythm-description" class="hint"></p>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="help-dialog" aria-labelledby="help-title"><button id="close-help" class="icon-btn" type="button" aria-label="Close help">×</button><h2 id="help-title">How to play</h2><p>Play a chord with the pads or <b>A S D F G H J</b>. Hold keeps it ringing. Turn Hold off for momentary playing.</p><p>Choose <b>Notes</b> to play individual scale notes through any texture. Hold several keys for a pad, or turn <b>Hold</b> on and tap notes to latch them. Tap again to release. Choose Low, Mid, or High register. With the arp on, your held notes become the arpeggio. Root bass follows the most recently held note.</p><p>The play mode also applies to the loop: Notes plays one note per slot; Chords plays a full chord. Playing the pads stops the loop. Switching modes stops all sound.</p><p>Select a chord or note, then tap a loop slot to put it there. Use the <b>1 / 2</b> buttons under each slot to set its length in bars (four beats per bar). Sustained chords and bass stay held across the extra bar while the arp and drums keep moving. Changing a length during playback restarts the loop. Press <b>Space</b> to play or pause your loop.</p><p>Choose from 23 sounds with the Sound picker or its arrows. Piano, guitar, and music box naturally fade even with Hold on.</p><p>Explore <b>Chord color</b>: add9, sus2, sus4, sixths, 6/9, 11ths, 13ths, and power fifths, alongside triads, sevenths, and ninths. Colors stay in your scale by default; chord labels show altered tones such as ♭9 or ♯11. <b>Borrowed notes</b> uses standard seconds, fourths, sixths, ninths, elevenths, and thirteenths, even outside the scale. Power fifths have one inversion.</p><p><b>Shift</b> changes one note in each chord. Tap it to latch, or hold your keyboard's <b>Shift</b> key. The ↟ marks a variation of the named chord; the screen shows the actual pitches. Shift is available in Chords mode.</p><p><b>Bend</b> glides all melodic and bass voices up or down five semitones without restarting them. Drag the wheel, or focus it and hold the arrow keys (Home/End reach the extremes). Release to return to center. Stop clears Shift and Bend.</p><p>Below the instrument: <b>Tone</b> (warmth, wobble, space), <b>Harmony</b> (voicing, borrowed notes), <b>Arp</b>, <b>Bass</b> (a root layer that follows your chords), and <b>Rhythm</b> (kick, snare, clap, and hats that share tempo and swing with the arp; Hats covers closed and open hats, and a closed hat cuts off a ringing open one).</p><p><b>Escape</b> stops all sound. Your settings and loop are saved in this browser.</p><small>The voices are synthesized tape-inspired sketches, not recordings of a Mellotron. Headphones recommended.</small></dialog>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
