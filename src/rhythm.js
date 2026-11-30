@@ -2,6 +2,8 @@ const lane = hits => Array.from({ length: 16 }, (_, step) => hits[step] ?? 0);
 // Open hats share the Hats lane and toggle; a closed hat chokes a ringing open one.
 export const LANES = ['kick', 'snare', 'clap', 'hat', 'open'];
 export const RHYTHMS = {
+  custom: { name: 'Custom', description: 'Click steps to edit. Hats cycle off → closed → open → off. Your pattern saves automatically.',
+    kick: lane({}), snare: lane({}), clap: lane({}), hat: lane({}), open: lane({}) },
   backbeat: { name: 'Backbeat', description: 'Steady kick, eighth-note hats, snare and clap on two and four.',
     kick: lane({0:1,8:.9}), snare: lane({4:.8,12:1}), clap: lane({4:.35,12:.45}),
     hat: lane({0:.55,2:.35,4:.5,6:.35,8:.55,10:.35,12:.5}), open: lane({14:.45}) },
@@ -23,7 +25,31 @@ export const RHYTHMS = {
 };
 // `enabled` holds the lane toggles ({ kick, snare, clap, hat }); missing toggles count as on.
 export function rhythmHits(pattern, step, enabled = {}) {
-  const rhythm = RHYTHMS[pattern] || RHYTHMS.backbeat;
+  const rhythm = selectedRhythm(pattern, enabled.customRhythm);
   return LANES.filter(kind => enabled[kind === 'open' ? 'hat' : kind] !== false && rhythm[kind][step % 16] > 0)
     .map(kind => ({ kind, velocity: rhythm[kind][step % 16] }));
+}
+
+// Reject malformed stored patterns before they reach the audio scheduler.
+export function normalizeRhythm(value) {
+  const result = Object.fromEntries(LANES.map(kind => [kind, lane({})]));
+  for (const kind of LANES) for (let step = 0; step < 16; step++) {
+    const velocity = value?.[kind]?.[step];
+    if (Number.isFinite(velocity) && velocity > 0) result[kind][step] = Math.min(1, velocity);
+  }
+  for (let step = 0; step < 16; step++) if (result.open[step]) result.hat[step] = 0;
+  return result;
+}
+export function selectedRhythm(pattern, customRhythm) {
+  return pattern === 'custom' ? { ...RHYTHMS.custom, ...customRhythm } : RHYTHMS[pattern] || RHYTHMS.backbeat;
+}
+export function editRhythm(rhythm, kind, step) {
+  const result = normalizeRhythm(rhythm);
+  if (!['kick', 'snare', 'clap', 'hat'].includes(kind) || !Number.isInteger(step) || step < 0 || step > 15) return result;
+  if (kind === 'hat') {
+    const closed = result.hat[step] > 0, open = result.open[step] > 0;
+    result.hat[step] = !closed && !open ? .55 : 0;
+    result.open[step] = closed ? .5 : 0;
+  } else result[kind][step] = result[kind][step] > 0 ? 0 : .8;
+  return result;
 }

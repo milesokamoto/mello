@@ -182,10 +182,13 @@
           <label class="field">Pattern<select id="drumPattern" aria-describedby="rhythm-description"></select></label>
           <label class="field">Level <output id="drum-level-value">65%</output><input id="drumLevel" aria-label="Drum level" type="range" min="0" max="100" value="65" /></label>
         </div>
-        <div class="drum-row"><button id="kick-toggle" class="latch" type="button" aria-pressed="true" aria-label="Kick enabled"><span class="led" aria-hidden="true"></span>Kick</button><div class="drum-steps" data-drum-lane="kick" aria-hidden="true"></div></div>
-        <div class="drum-row"><button id="snare-toggle" class="latch" type="button" aria-pressed="true" aria-label="Snare enabled"><span class="led" aria-hidden="true"></span>Snare</button><div class="drum-steps" data-drum-lane="snare" aria-hidden="true"></div></div>
-        <div class="drum-row"><button id="clap-toggle" class="latch" type="button" aria-pressed="true" aria-label="Clap enabled"><span class="led" aria-hidden="true"></span>Clap</button><div class="drum-steps" data-drum-lane="clap" aria-hidden="true"></div></div>
-        <div class="drum-row"><button id="hat-toggle" class="latch" type="button" aria-pressed="true" aria-label="Hats enabled"><span class="led" aria-hidden="true"></span>Hats</button><div class="drum-steps" data-drum-lane="hat" aria-hidden="true"></div></div>
+        <div class="drum-grid">
+        <div class="drum-row drum-ruler"><span>Step</span><div class="drum-steps" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span></div></div>
+        <div class="drum-row"><button id="kick-toggle" class="latch" type="button" aria-pressed="true" aria-label="Kick enabled"><span class="led" aria-hidden="true"></span>Kick</button><div class="drum-steps" data-drum-lane="kick"></div></div>
+        <div class="drum-row"><button id="snare-toggle" class="latch" type="button" aria-pressed="true" aria-label="Snare enabled"><span class="led" aria-hidden="true"></span>Snare</button><div class="drum-steps" data-drum-lane="snare"></div></div>
+        <div class="drum-row"><button id="clap-toggle" class="latch" type="button" aria-pressed="true" aria-label="Clap enabled"><span class="led" aria-hidden="true"></span>Clap</button><div class="drum-steps" data-drum-lane="clap"></div></div>
+        <div class="drum-row"><button id="hat-toggle" class="latch" type="button" aria-pressed="true" aria-label="Hats enabled"><span class="led" aria-hidden="true"></span>Hats</button><div class="drum-steps" data-drum-lane="hat"></div></div>
+        </div>
         <p class="hint drum-legend"><span class="legend-swatch" aria-hidden="true"></span>Closed hat <span class="legend-swatch open" aria-hidden="true"></span>Open hat</p>
         <p id="rhythm-description" class="hint"></p>
       </section>

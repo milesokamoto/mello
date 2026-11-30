@@ -1,19 +1,20 @@
 import { NOTES, CHORD_COLORS, chord, bassNote, arpNotes, stepDuration, loopPosition } from './theory.js';
 import { TapeEngine } from './audio.js';
 import { VOICES, BASS_VOICES } from './voices.js';
-import { RHYTHMS, rhythmHits } from './rhythm.js';
+import { RHYTHMS, rhythmHits, normalizeRhythm, selectedRhythm, editRhythm } from './rhythm.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
-const defaults = { playMode: 'chords', noteOctave: 3, key: 0, scale: 'major', color: 'seventh', borrowed: false, voicing: 0, voice: 'strings', warmth: 58, wobble: 24, space: 38, swing: 0, volume: 65, tempo: 84, arp: false, pattern: 'up', rate: 2, octaves: 1, hold: true, degree: 0, bass: false, bassVoice: 'pad', bassLevel: 55, bassOctave: 2, drums: false, drumPattern: 'backbeat', drumLevel: 65, kick: true, snare: true, clap: true, hat: true, loopBars: [1, 1, 1, 1], loop: [0, 5, 3, 4] };
+const defaults = { playMode: 'chords', noteOctave: 3, key: 0, scale: 'major', color: 'seventh', borrowed: false, voicing: 0, voice: 'strings', warmth: 58, wobble: 24, space: 38, swing: 0, volume: 65, tempo: 84, arp: false, pattern: 'up', rate: 2, octaves: 1, hold: true, degree: 0, bass: false, bassVoice: 'pad', bassLevel: 55, bassOctave: 2, drums: false, drumPattern: 'backbeat', customRhythm: normalizeRhythm(null), drumLevel: 65, kick: true, snare: true, clap: true, hat: true, loopBars: [1, 1, 1, 1], loop: [0, 5, 3, 4] };
 let state = structuredClone(defaults);
 try {
   const saved = JSON.parse(localStorage.getItem('mello-session-v1'));
   if (saved && typeof saved === 'object') {
     for (const key of Object.keys(defaults)) {
       const v = saved[key];
-      if (typeof v === typeof defaults[key] && !['loop', 'loopBars'].includes(key)) state[key] = v;
+      if (typeof v === typeof defaults[key] && !['loop', 'loopBars', 'customRhythm'].includes(key)) state[key] = v;
     }
+    state.customRhythm = normalizeRhythm(saved.customRhythm);
     if (Array.isArray(saved.loopBars) && saved.loopBars.length === 4 && saved.loopBars.every(n => [1,2].includes(n))) state.loopBars = saved.loopBars;
     if (Array.isArray(saved.loop) && saved.loop.length === 4 && saved.loop.every(n => n === null || Number.isInteger(n) && n >= 0 && n <= 6)) state.loop = saved.loop;
   }
@@ -30,6 +31,7 @@ let pendingDegree = null, slotBar = 0;
 let timer = null, nextStep = 0, step = 0, slot = -1, generation = 0, activation = 0;
 let uiQueue = [];
 const shortcuts = ['a','s','d','f','g','h','j'];
+const CLOCK_RATE = 32; // Fixed ticks per beat keep transport phase independent of arp rate.
 const DRUM_TOGGLES = ['kick', 'snare', 'clap', 'hat'];
 const pressedKeys = new Set();
 // Each note owns its voices and pending audio unlock, so releasing one never cuts the others.
@@ -47,7 +49,7 @@ const playableNotes = degree => isNotes() ? [singleNote(degree)] : getChord(degr
 const playableName = degree => isNotes() ? noteName(singleNote(degree)) : getChord(degree).name;
 const manualNotes = () => [...heldNotes.keys()].map(singleNote).sort((a, b) => a - b);
 $('#drumPattern').innerHTML = Object.entries(RHYTHMS).map(([id, rhythm]) => `<option value="${id}">${rhythm.name}</option>`).join('');
-$$('[data-drum-lane]').forEach(lane => { lane.innerHTML = Array.from({length: 16}, (_, i) => `<i data-drum="${lane.dataset.drumLane}" data-step="${i}"></i>`).join(''); });
+$$('[data-drum-lane]').forEach(lane => { lane.innerHTML = Array.from({length: 16}, (_, i) => `<button type="button" data-drum="${lane.dataset.drumLane}" data-step="${i}" aria-pressed="false"></button>`).join(''); });
 $('#color').innerHTML = Object.entries(CHORD_COLORS).map(([id, color]) => `<option value="${id}">${color.label}</option>`).join('');
 $('#bassVoice').innerHTML = Object.entries(BASS_VOICES).map(([id, voice]) => `<option value="${id}">${voice.name}</option>`).join('');
 $('#voice').innerHTML = [...new Set(Object.values(VOICES).map(v => v.family))].map(family => `<optgroup label="${family}">${Object.entries(VOICES).filter(([, v]) => v.family === family).map(([id, v]) => `<option value="${id}">${v.name}</option>`).join('')}</optgroup>`).join('');
@@ -66,12 +68,15 @@ function render() {
   $('#rhythm-description').textContent = RHYTHMS[state.drumPattern].description;
   for (const kind of DRUM_TOGGLES) $(`#${kind}-toggle`).setAttribute('aria-pressed', state[kind]);
   $$('[data-drum]').forEach(el => {
-    const rhythm = RHYTHMS[state.drumPattern], kind = el.dataset.drum, step = Number(el.dataset.step);
+    const rhythm = selectedRhythm(state.drumPattern, state.customRhythm), kind = el.dataset.drum, step = Number(el.dataset.step);
     // The Hats row shows closed and open hats; open hats render as a ring.
     const open = kind === 'hat' ? rhythm.open[step] : 0, velocity = Math.max(rhythm[kind][step], open);
-    el.classList.toggle('hit', velocity > 0 && state[kind]);
+    el.classList.toggle('hit', velocity > 0);
+    el.classList.toggle('muted', !state[kind]);
+    el.setAttribute('aria-pressed', velocity > 0);
+    el.setAttribute('aria-label', `${kind === 'hat' ? 'Hats' : kind}, step ${step + 1}: ${open > 0 ? 'open' : velocity > 0 ? (kind === 'hat' ? 'closed' : 'on') : 'off'}`);
     el.classList.toggle('ghost', velocity > 0 && velocity < .5);
-    el.classList.toggle('open', open > 0 && state[kind]);
+    el.classList.toggle('open', open > 0);
   });
   $('#shift-toggle').disabled = isNotes();
   $('#shift-toggle').setAttribute('aria-pressed', shiftActive());
@@ -213,7 +218,7 @@ function schedule() {
   if (nextStep < engine.context.currentTime - 0.2) nextStep = engine.context.currentTime + 0.025;
   // A common straight grid keeps drums, slow/fast arps, and four-beat bars aligned.
   // Swing delays alternate notes within each lane, without changing bar length.
-  const arpRate = Number(state.rate), rate = Math.max(4, arpRate), stepsPerBar = 4 * rate;
+  const arpRate = Number(state.rate), rate = CLOCK_RATE, stepsPerBar = 4 * rate;
   while (nextStep < engine.context.currentTime + 0.1) {
     const index = step, time = nextStep, beat = 60 / state.tempo;
     const position = loopPosition(state.loopBars, Math.floor(index / stepsPerBar));
@@ -391,6 +396,13 @@ $('#rhythm-toggle').addEventListener('click', async () => {
   if (!timer) startClock();
   render(); save(); tell('Rhythm on.');
 });
+$$('[data-drum-lane]').forEach(lane => lane.addEventListener('click', event => {
+  const button = event.target.closest('button[data-step]');
+  if (!button) return;
+  state.customRhythm = editRhythm(selectedRhythm(state.drumPattern, state.customRhythm), lane.dataset.drumLane, Number(button.dataset.step));
+  state.drumPattern = 'custom';
+  render(); save();
+}));
 $('#drumPattern').addEventListener('change', event => {
   state.drumPattern = event.target.value; engine.releaseDrums(); render(); save();
 });
@@ -398,8 +410,12 @@ for (const kind of DRUM_TOGGLES) $(`#${kind}-toggle`).addEventListener('click', 
   state[kind] = !state[kind]; engine.releaseDrums(); render(); save();
 });
 
-for (const id of ['voice','key','color','pattern','rate']) {
-  $(`#${id}`).addEventListener('change', event => { state[id] = ['key','rate'].includes(id) ? Number(event.target.value) : event.target.value; if (id === 'rate') clearClock(); retune(); });
+for (const id of ['voice','key','color']) {
+  $(`#${id}`).addEventListener('change', event => { state[id] = id === 'key' ? Number(event.target.value) : event.target.value; retune(); });
+}
+function updateArp() { engine.update(state); render(); save(); }
+for (const id of ['pattern','rate']) {
+  $(`#${id}`).addEventListener('change', event => { state[id] = id === 'rate' ? Number(event.target.value) : event.target.value; updateArp(); });
 }
 for (const id of ['warmth','wobble','space','swing','volume','bassLevel','drumLevel']) {
   $(`#${id}`).addEventListener('input', event => { state[id] = Number(event.target.value); engine.update(state); render(); save(); });
@@ -415,8 +431,26 @@ for (const [id, offset] of [['previous-voice', -1], ['next-voice', 1]]) {
     retune();
   });
 }
-$$('[data-octaves]').forEach(el => el.addEventListener('click', () => { state.octaves = Number(el.dataset.octaves); retune(); }));
-$('#arp-toggle').addEventListener('click', () => { state.arp = !state.arp; clearClock(); retune(); });
+$$('[data-octaves]').forEach(el => el.addEventListener('click', () => { state.octaves = Number(el.dataset.octaves); updateArp(); }));
+$('#arp-toggle').addEventListener('click', () => {
+  state.arp = !state.arp;
+  engine.update(state);
+  if (engine.context && sounding) {
+    // Finish the queued lookahead, then switch only the melody at the next tick.
+    const when = timer ? nextStep : engine.context.currentTime;
+    for (const voice of engine.voices) if (!voice.layer) engine.release(voice, when, .025);
+    const position = loopPosition(state.loopBars, Math.floor(step / (4 * CLOCK_RATE)));
+    const degree = loopPlaying ? state.loop[position.slot] : activeDegree;
+    const slotStart = loopPlaying && step % (4 * CLOCK_RATE) === 0 && position.barInSlot === 0;
+    if (!state.arp && !slotStart && degree !== null) {
+      if (isNotes() && !loopPlaying) for (const [note, entry] of heldNotes) entry.voices = engine.play([singleNote(note)], when);
+      else playChord(degree, when);
+    }
+    if (state.arp && !timer) startClock();
+  }
+  if (!state.arp && !loopPlaying && !rhythmRunning && timer) clearClock();
+  render(); save();
+});
 $('#hold-toggle').addEventListener('click', () => { state.hold = !state.hold; if (!state.hold && !loopPlaying) stopMelody('Hold off. Press and hold a pad to play.'); render(); save(); });
 $$('.chord-pad').forEach(el => {
   const degree = Number(el.dataset.degree);

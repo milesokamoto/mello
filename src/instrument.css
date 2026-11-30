@@ -312,18 +312,21 @@ main { max-width: 1280px; margin: 0 auto; padding: 0 var(--s3) 64px; }
 .arp-visual i:nth-child(4), .arp-visual i:nth-child(8) { height: 100%; }
 .arp-visual i.active { background: var(--accent); }
 
-.drum-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; }
+.drum-grid { overflow-x: auto; padding: 3px; }
+.drum-ruler { font-size: 11px; color: var(--ink-muted); text-align: center; }
+.drum-ruler > span { text-align: left; }
+.drum-row { min-width: 600px; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; }
 .drum-row .latch { justify-content: flex-start; }
-.drum-steps { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: var(--s-half); }
-.drum-steps i { height: 28px; border-radius: 5px; background: var(--well); box-shadow: inset 0 1px 2px rgb(0 0 0 / .15); }
-.drum-steps i:nth-child(4n + 1) { box-shadow: inset 0 1px 2px rgb(0 0 0 / .15), inset 0 0 0 1px var(--line); }
-.drum-steps i.hit { background: var(--step-hit); }
-.drum-steps i.hit.ghost { background: color-mix(in oklab, var(--step-hit) 50%, var(--well)); }
-.drum-steps i.open, .drum-steps i.hit.ghost.open { background: var(--well); box-shadow: inset 0 0 0 3px var(--step-hit); }
+.drum-steps { display: grid; grid-template-columns: repeat(16, minmax(28px, 1fr)); gap: var(--s-half); padding: 3px; }
+.drum-steps button { padding: 0; border: 0; cursor: pointer; height: 32px; border-radius: 5px; background: var(--well); box-shadow: inset 0 1px 2px rgb(0 0 0 / .15); }
+.drum-steps button:nth-child(4n + 1) { box-shadow: inset 0 1px 2px rgb(0 0 0 / .15), inset 0 0 0 1px var(--line); }
+.drum-steps button.hit { background: var(--step-hit); }
+.drum-steps button.hit.ghost { background: color-mix(in oklab, var(--step-hit) 50%, var(--well)); }
+.drum-steps button.open, .drum-steps button.hit.ghost.open { background: var(--well); box-shadow: inset 0 0 0 3px var(--step-hit); }
 .drum-legend { display: flex; align-items: center; gap: var(--s1); font-size: 12px; }
 .legend-swatch { width: 14px; height: 14px; border-radius: 4px; background: var(--step-hit); }
 .legend-swatch.open { margin-left: var(--s1); background: var(--well); box-shadow: inset 0 0 0 3px var(--step-hit); }
-.drum-steps i.current { outline: 2px solid var(--accent); outline-offset: 1px; }
+.drum-steps button.current { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- Help dialog ---------- */
 dialog { max-width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--chassis); color: var(--ink); box-shadow: var(--shadow-soft); line-height: 1.6; }
@@ -386,10 +389,13 @@ dialog small { color: var(--ink-muted); }
   .module { padding: var(--s2); }
   .drum-row { grid-template-columns: 88px minmax(0, 1fr); gap: var(--s1); }
   .drum-steps { gap: 2px; }
-  .drum-steps i { height: 24px; border-radius: 3px; }
+  .drum-steps button { height: 24px; border-radius: 3px; }
   .settings-pop { inset: 60px 12px auto 12px; width: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }
+
+.drum-steps button.muted { opacity: .45; }
+.drum-steps button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

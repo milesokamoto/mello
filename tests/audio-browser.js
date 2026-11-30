@@ -199,7 +199,7 @@ async function drumCheck(pattern, mode = 'pattern') {
   engine.update({voice:'felt', volume:100, warmth:20, wobble:0, space:0, drums:mode !== 'disabled', drumLevel:mode === 'muted' ? 0 : 100});
   for (let step = 0; step < 16; step++) {
     const when = .01 + step * .125 + (step % 2 ? .075 : 0);
-    for (const hit of rhythmHits(pattern,step,mode === 'lanes-muted' ? {kick:false,snare:false,clap:false,hat:false} : {})) engine.playDrum(hit.kind,when,hit.velocity);
+    for (const hit of rhythmHits(pattern,step,{customRhythm: RHYTHMS.backbeat, ...(mode === 'lanes-muted' ? {kick:false,snare:false,clap:false,hat:false} : {})})) engine.playDrum(hit.kind,when,hit.velocity);
   }
   // Changing a chord must preserve both sounding and queued drum hits.
   const releases = [...engine.voices].map(v => v.releaseAt);
